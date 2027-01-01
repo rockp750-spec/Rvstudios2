@@ -1,0 +1,30 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check files
+        run: |
+          for f in CMakeLists.txt Source/Plugin.cpp; do
+            if [ ! -f "$f" ]; then echo "::error::Missing file: $f"; exit 1; fi
+          done
+      - name: Build
+        run: |
+          set -o pipefail
+          cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" 2>&1 | tee log.txt
+          cmake --build build --config Release 2>&1 | tee -a log.txt
+      - name: Show errors
+        if: failure()
+        run: |
+          echo '### Errors' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -iE "error[: ]" log.txt | head -20 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Zip
+        run: cd build/Rvstudios_artefacts/Release && zip -ry ../../../Rvstudios-mac.zip AU VST3 Standalone
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rvstudios-mac
+          path: Rvstudios-mac.zip
